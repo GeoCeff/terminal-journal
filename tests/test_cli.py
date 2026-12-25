@@ -13,7 +13,9 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from terminal_journal.cli import (
+    Entry,
     create_entry,
+    export_html,
     find_entry,
     format_entry,
     load_entries,
@@ -550,6 +552,33 @@ class CliTests(unittest.TestCase):
             self.assertIn("0 entries", rendered)
             self.assertIn("No journal entries yet", rendered)
             self.assertNotIn('id="empty-state" class="empty-state" aria-label="Empty journal" hidden', rendered)
+
+    def test_export_html_overview_counts_exported_set(self) -> None:
+        def entry(created: str, favorite: bool = False) -> Entry:
+            return Entry("synthetic", created, (), "Synthetic body.", Path("synthetic.md"), favorite=favorite)
+
+        cases = [
+            ([], (0, 0, 0, "No dated entries")),
+            ([entry("<b>bad</b>")], (1, 0, 0, "No dated entries")),
+            (
+                [
+                    entry("2026-06-18T19:45:00+08:00", favorite=True),
+                    entry("2026-06-18T08:00:00+08:00"),
+                    entry("2026-06-16T08:00:00+08:00"),
+                    entry("not-a-date", favorite=True),
+                ],
+                (4, 2, 2, "June 16, 2026 \u2013 June 18, 2026"),
+            ),
+        ]
+        for entries, (total, days, favorites, span) in cases:
+            with self.subTest(total=total):
+                rendered = export_html(entries)
+                self.assertIn("Totals for the exported set.", rendered)
+                self.assertIn(f"<dt>Entries</dt><dd>{total}</dd>", rendered)
+                self.assertIn(f"<dt>Writing dates</dt><dd>{days}</dd>", rendered)
+                self.assertIn(f"<dt>Favorites</dt><dd>{favorites}</dd>", rendered)
+                self.assertIn(f"<dt>Date range</dt><dd>{span}</dd>", rendered)
+                self.assertNotIn("<b>bad</b>", rendered)
 
     def test_export_html_escapes_user_content_and_keeps_script_and_style_static(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

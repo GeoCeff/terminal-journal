@@ -868,16 +868,34 @@ body {
   color: var(--ink);
 }
 
-.masthead-meta {
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  line-height: 1.55;
-  color: var(--ink-muted);
-  text-align: right;
+.overview {
+  margin-top: 1.25rem;
 }
 
-.masthead-meta p {
+.overview-title {
   margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.overview-note,
+.overview-stats dt {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.overview-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 2rem;
+  margin: 0.7rem 0 0;
+}
+
+.overview-stats dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .noscript-note {
@@ -1294,10 +1312,6 @@ body {
 }
 
 @media (max-width: 640px) {
-  .masthead-meta {
-    text-align: left;
-  }
-
   .controls {
     padding: 1rem;
   }
@@ -1758,16 +1772,15 @@ def export_html(entries: list[Entry]) -> str:
     date_span = _format_date_span(entries)
 
     entry_word = "entry" if total == 1 else "entries"
-    fav_word = "favorite" if favorite_count == 1 else "favorites"
-    tag_word = "tag" if len(tags) == 1 else "tags"
-    summary_parts = [f"{total} {entry_word}"]
-    if total > 0:
-        summary_parts.append(f"{favorite_count} {fav_word}")
-        if tags:
-            summary_parts.append(f"{len(tags)} {tag_word}")
-    masthead_stats = html.escape(" \u00b7 ".join(summary_parts), quote=True)
-    masthead_span_html = (
-        f'\n        <p>{html.escape(date_span, quote=True)}</p>' if date_span else ""
+    overview_html = "\n".join(
+        f"        <div><dt>{label}</dt><dd>{html.escape(str(value), quote=True)}</dd></div>"
+        for label, value in (
+            ("Entries", total),
+            ("Writing dates", len(entry_dates(entries))),
+            ("Favorites", favorite_count),
+            ("Tags", len(tags)),
+            ("Date range", date_span or "No dated entries"),
+        )
     )
 
     initial_status = "0 entries" if total == 0 else f"Showing {total} of {total} {entry_word}"
@@ -1846,13 +1859,17 @@ def export_html(entries: list[Entry]) -> str:
         '        <p class="masthead-kicker">Local Archive \u00b7 Offline Reader</p>\n'
         '        <h1 class="masthead-title">Terminal Journal</h1>\n'
         "      </div>\n"
-        '      <div class="masthead-meta">\n'
-        f"        <p>{masthead_stats}</p>{masthead_span_html}\n"
-        "      </div>\n"
         "    </header>\n"
         "    <noscript>\n"
         '      <p class="noscript-note">JavaScript is disabled. Showing all entries in static reading mode.</p>\n'
         "    </noscript>\n"
+        '    <section class="overview" aria-labelledby="overview-title">\n'
+        '      <h2 id="overview-title" class="overview-title">Library overview</h2>\n'
+        '      <p class="overview-note">Totals for the exported set. Filters do not change them.</p>\n'
+        '      <dl class="overview-stats">\n'
+        f"{overview_html}\n"
+        "      </dl>\n"
+        "    </section>\n"
         '    <section class="controls" aria-label="Filter journal entries">\n'
         '      <div class="controls-primary">\n'
         '        <div class="search-field">\n'
