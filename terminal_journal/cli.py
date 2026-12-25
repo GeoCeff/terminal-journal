@@ -283,7 +283,8 @@ def load_entries(journal_dir: Path, strict: bool = True) -> list[Entry]:
         return []
 
     entries = []
-    for path in journal_dir.glob("*.md"):
+    # Sorted paths keep entries with identical timestamps in a repeatable order.
+    for path in sorted(journal_dir.glob("*.md")):
         try:
             entries.append(parse_entry(path))
         except ValueError:
@@ -1055,6 +1056,30 @@ body {
   border-color: var(--border);
 }
 
+.sort-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.84rem;
+  color: var(--ink-secondary);
+}
+
+.sort-select {
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.sort-select:hover {
+  border-color: var(--ink-muted);
+}
+
 .filter-row {
   display: flex;
   align-items: flex-start;
@@ -1321,9 +1346,14 @@ body {
   }
 
   .controls-actions .filter-chip,
+  .controls-actions .sort-field,
   .controls-actions .reset-button {
     flex: 1 1 auto;
     justify-content: center;
+  }
+
+  .sort-select {
+    flex: 1 1 auto;
   }
 
   .filter-row {
@@ -1373,6 +1403,8 @@ _HTML_READER_SCRIPT = """\
 
   var searchInput = document.getElementById("journal-search");
   var favoritesBtn = document.getElementById("filter-favorites");
+  var sortSelect = document.getElementById("journal-sort");
+  var entriesList = document.getElementById("entries-list");
   var statusEl = document.getElementById("reader-status");
   var activeSummaryEl = document.getElementById("active-filters");
   var emptyStateEl = document.getElementById("empty-state");
@@ -1531,6 +1563,21 @@ _HTML_READER_SCRIPT = """\
     updateStatus(visibleCount);
   }
 
+  // Cards are exported newest first, so oldest first is the exact reverse.
+  // Only a sort change moves cards, which leaves focus alone while filtering.
+  function applySort() {
+    if (!sortSelect || !entriesList) {
+      return;
+    }
+    var ordered = cards.slice();
+    if (sortSelect.value === "oldest") {
+      ordered.reverse();
+    }
+    ordered.forEach(function (card) {
+      entriesList.insertBefore(card, emptyStateEl);
+    });
+  }
+
   function resetAll(focusSearch) {
     state.query = "";
     state.mood = "";
@@ -1588,6 +1635,10 @@ _HTML_READER_SCRIPT = """\
     });
   }
 
+  if (sortSelect) {
+    sortSelect.addEventListener("change", applySort);
+  }
+
   if (favoritesBtn) {
     favoritesBtn.addEventListener("click", function () {
       state.favoritesOnly = !state.favoritesOnly;
@@ -1626,6 +1677,7 @@ _HTML_READER_SCRIPT = """\
     });
   });
 
+  applySort();
   applyFilters();
 })();
 """
@@ -1886,6 +1938,13 @@ def export_html(entries: list[Entry]) -> str:
         "            <span>Favorites</span>\n"
         f'            <span class="chip-count" aria-hidden="true">{favorite_count}</span>\n'
         "          </button>\n"
+        '          <div class="sort-field">\n'
+        '            <label for="journal-sort">Sort</label>\n'
+        '            <select id="journal-sort" class="sort-select" autocomplete="off">\n'
+        '              <option value="newest" selected>Newest first</option>\n'
+        '              <option value="oldest">Oldest first</option>\n'
+        "            </select>\n"
+        "          </div>\n"
         '          <button type="button" id="reset-filters" class="reset-button" data-reset-filters disabled>Reset filters</button>\n'
         "        </div>\n"
         f"      </div>{mood_row_html}{tag_row_html}\n"

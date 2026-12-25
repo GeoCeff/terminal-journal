@@ -147,6 +147,40 @@ class CliTests(unittest.TestCase):
 
             self.assertEqual([entry.body for entry in entries], ["New note", "Old note"])
 
+    def test_load_entries_orders_identical_timestamps_repeatably(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            journal_dir = Path(temp_dir)
+            now = datetime.fromisoformat("2026-06-18T09:00:00+08:00")
+            for body in ("First", "Second", "Third"):
+                create_entry(journal_dir, body, (), now=now)
+            paths = sorted(journal_dir.glob("*.md"))
+
+            orders = []
+            for listing in (paths, paths[::-1]):
+                with patch.object(Path, "glob", return_value=listing):
+                    orders.append([entry.id for entry in load_entries(journal_dir)])
+
+            self.assertEqual(orders[0], orders[1])
+
+    def test_export_html_offers_sort_control_defaulting_to_newest(self) -> None:
+        def entry(entry_id: str, created: str) -> Entry:
+            return Entry(entry_id, created, (), "Synthetic body.", Path(f"{entry_id}.md"))
+
+        rendered = export_html(
+            [entry("newer", "2026-06-18T09:00:00+08:00"), entry("older", "2026-06-17T09:00:00+08:00")]
+        )
+
+        self.assertIn('<label for="journal-sort">Sort</label>', rendered)
+        self.assertIn('<select id="journal-sort" class="sort-select" autocomplete="off">', rendered)
+        self.assertIn('<option value="newest" selected>Newest first</option>', rendered)
+        self.assertIn('<option value="oldest">Oldest first</option>', rendered)
+        self.assertLess(rendered.index('data-entry-id="newer"'), rendered.index('data-entry-id="older"'))
+        self.assertIn('sortSelect.addEventListener("change", applySort)', rendered)
+        self.assertIn("entriesList.insertBefore(card, emptyStateEl)", rendered)
+        # Reset clears filters only; it must not touch the chosen sort order.
+        reset_body = rendered.split("function resetAll", 1)[1].split("function toggleMood", 1)[0]
+        self.assertNotIn("sortSelect", reset_body)
+
     def test_normalize_tags_deduplicates_and_strips_hashes(self) -> None:
         self.assertEqual(normalize_tags(["#Work", "work", "wins"]), ("work", "wins"))
 

@@ -19,7 +19,7 @@ Terminal Journal is intended to be a small productivity tool for fast daily logg
 - Export Markdown, JSON, or a standalone local HTML reader.
 - Back up, restore, archive, validate, and Git-sync the raw journal folder.
 - Extract Markdown todos from entries.
-- Open a standalone local HTML journal reader in a browser with an exported-set overview, search, and tag, mood, and favorites filters.
+- Open a standalone local HTML journal reader in a browser with an exported-set overview, search, tag, mood, and favorites filters, and newest-first or oldest-first sorting.
 - Encrypt and decrypt single files with a passphrase.
 - Switch output themes with `plain`, `cutesy`, or `techy`.
 
@@ -87,6 +87,12 @@ Entry IDs can be shortened when they match only one entry:
 ```powershell
 journal show 2026-06-18
 ```
+
+## HTML Reader
+
+The reader's **Sort** control shows entries newest first (the default) or oldest first. It works together with search and filters. **Reset filters** clears search and filters but keeps the chosen sort order. Reloading the page is intended to return it to newest first.
+
+Entries are ordered by their stored `created` value, so the order follows the local date and time written in each entry. Time zone offsets are not converted.
 
 ## Themes
 
