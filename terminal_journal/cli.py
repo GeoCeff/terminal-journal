@@ -13,7 +13,9 @@ import re
 import shutil
 import subprocess
 import sys
+import uuid
 import webbrowser
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -177,19 +179,19 @@ def create_entry(
         raise ValueError("Entry text cannot be empty.")
 
     timestamp = now or datetime.now().astimezone()
-    entry_id = timestamp.strftime(ID_FORMAT)
-    path = entry_path(journal_dir, entry_id)
-    suffix = 1
-    while path.exists():
-        entry_id = f"{timestamp.strftime(ID_FORMAT)}-{suffix}"
-        path = entry_path(journal_dir, entry_id)
-        suffix += 1
-
+    base_id = timestamp.strftime(ID_FORMAT)
     created = timestamp.isoformat(timespec="seconds")
-    entry = Entry(entry_id, created, tags, body, path, title.strip(), mood.strip(), favorite)
     journal_dir.mkdir(parents=True, exist_ok=True)
-    write_entry(path, format_entry(entry))
-    return entry
+    suffix = 0
+    while True:
+        entry_id = f"{base_id}-{suffix}" if suffix else base_id
+        path = entry_path(journal_dir, entry_id)
+        entry = Entry(entry_id, created, tags, body, path, title.strip(), mood.strip(), favorite)
+        try:
+            write_exclusive(path, format_entry(entry))
+            return entry
+        except FileExistsError:
+            suffix += 1
 
 
 def format_entry(entry: Entry) -> str:
@@ -252,10 +254,28 @@ def save_entry(entry: Entry) -> None:
     write_entry(entry.path, format_entry(entry))
 
 
+def write_exclusive(path: Path, content: str) -> None:
+    """Write a new file, raising FileExistsError rather than overwriting."""
+    handle = path.open("x", encoding="utf-8")
+    try:
+        with handle:
+            handle.write(content)
+    except BaseException:
+        # The exclusive open succeeded, so this partial file is ours to remove.
+        with suppress(OSError):
+            path.unlink()
+        raise
+
+
 def write_entry(path: Path, content: str) -> None:
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(content, encoding="utf-8")
-    tmp.replace(path)
+    tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+    write_exclusive(tmp, content)
+    try:
+        tmp.replace(path)
+    except BaseException:
+        with suppress(OSError):
+            tmp.unlink()
+        raise
 
 
 def load_entries(journal_dir: Path, strict: bool = True) -> list[Entry]:

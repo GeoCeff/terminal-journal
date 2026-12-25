@@ -2,13 +2,33 @@ from __future__ import annotations
 
 import io
 import tempfile
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from terminal_journal.cli import create_entry, find_entry, load_entries, main, normalize_tags, read_json
+from terminal_journal.cli import (
+    create_entry,
+    find_entry,
+    format_entry,
+    load_entries,
+    main,
+    normalize_tags,
+    read_json,
+    save_entry,
+)
+
+REAL_OPEN = Path.open
+
+
+def open_with_failing_write(path: Path, *args, **kwargs):
+    handle = REAL_OPEN(path, *args, **kwargs)
+    handle.write = Mock(side_effect=OSError("disk full"))
+    return handle
 
 
 class CliTests(unittest.TestCase):
@@ -43,6 +63,76 @@ class CliTests(unittest.TestCase):
             self.assertIn("mood: focused", written)
             self.assertIn("tags: work, wins", written)
             self.assertIn("favorite: true", written)
+
+    def test_concurrent_same_second_creates_keep_every_body(self) -> None:
+        writers = 8
+        now = datetime.fromisoformat("2026-06-18T09:00:00+08:00")
+        base_id = "2026-06-18-090000"
+        barrier = threading.Barrier(writers)
+
+        def synchronized_format(entry):
+            # Hold every writer after it picks the base ID and before it writes.
+            if entry.id == base_id:
+                barrier.wait(timeout=10)
+            return format_entry(entry)
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            journal_dir = Path(temp_dir)
+            bodies = [f"Body {number}" for number in range(writers)]
+
+            with patch("terminal_journal.cli.format_entry", synchronized_format):
+                with ThreadPoolExecutor(max_workers=writers) as pool:
+                    created = list(pool.map(lambda body: create_entry(journal_dir, body, (), now=now), bodies))
+
+            expected_ids = {base_id} | {f"{base_id}-{number}" for number in range(1, writers)}
+            self.assertEqual({entry.id for entry in created}, expected_ids)
+            self.assertEqual({path.name for path in journal_dir.iterdir()}, {f"{name}.md" for name in expected_ids})
+            self.assertEqual(
+                {entry.id: entry.body for entry in load_entries(journal_dir)},
+                {entry.id: entry.body for entry in created},
+            )
+            self.assertEqual(sorted(entry.body for entry in created), bodies)
+
+    def test_create_write_error_leaves_no_files(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            journal_dir = Path(temp_dir)
+            now = datetime.fromisoformat("2026-06-18T09:00:00+08:00")
+
+            with patch.object(Path, "open", open_with_failing_write), self.assertRaisesRegex(OSError, "disk full"):
+                create_entry(journal_dir, "Lost", (), now=now)
+
+            self.assertEqual(list(journal_dir.iterdir()), [])
+            self.assertEqual(create_entry(journal_dir, "Retry", (), now=now).id, "2026-06-18-090000")
+
+    def test_update_errors_keep_original_and_clean_temp_file(self) -> None:
+        failures = {
+            "write": lambda: patch.object(Path, "open", open_with_failing_write),
+            "replace": lambda: patch.object(Path, "replace", side_effect=OSError("locked")),
+        }
+        for name, failure in failures.items():
+            with self.subTest(name), tempfile.TemporaryDirectory() as temp_dir:
+                journal_dir = Path(temp_dir)
+                entry = create_entry(journal_dir, "Original", (), now=datetime.fromisoformat("2026-06-18T09:00:00+08:00"))
+                original = entry.path.read_bytes()
+
+                with failure(), self.assertRaises(OSError):
+                    save_entry(replace(entry, body="Changed"))
+
+                self.assertEqual(list(journal_dir.iterdir()), [entry.path])
+                self.assertEqual(entry.path.read_bytes(), original)
+
+    def test_update_does_not_touch_another_writers_temp_file(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            journal_dir = Path(temp_dir)
+            entry = create_entry(journal_dir, "Original", (), now=datetime.fromisoformat("2026-06-18T09:00:00+08:00"))
+            other_tmp = journal_dir / f"{entry.path.name}.tmp"
+            other_tmp.write_text("other writer", encoding="utf-8")
+
+            save_entry(replace(entry, body="Changed"))
+
+            self.assertEqual(find_entry(journal_dir, entry.id).body, "Changed")
+            self.assertEqual(other_tmp.read_text(encoding="utf-8"), "other writer")
+            self.assertEqual(set(journal_dir.iterdir()), {entry.path, other_tmp})
 
     def test_load_entries_sorts_newest_first(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
