@@ -715,15 +715,1192 @@ def command_templates(args: argparse.Namespace) -> int:
     return 0
 
 
+_MONTH_NAMES = (
+    "",
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+)
+
+_HTML_READER_CSS = """\
+:root {
+  --font-serif: Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, "Times New Roman", serif;
+  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  --bg: #f6f6f3;
+  --surface: #ffffff;
+  --surface-subtle: #efefe9;
+  --surface-hover: #e6e6df;
+  --ink: #161614;
+  --ink-secondary: #3a3a36;
+  --ink-muted: #5c5c56;
+  --border: #dcdcd4;
+  --border-subtle: #e9e9e3;
+  --border-strong: #161614;
+  --accent: #161614;
+  --accent-contrast: #ffffff;
+  --focus-ring: #161614;
+  --shadow-card: 0 1px 2px rgba(22, 22, 20, 0.04);
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111110;
+    --surface: #181817;
+    --surface-subtle: #232321;
+    --surface-hover: #2d2d2a;
+    --ink: #f1f1ed;
+    --ink-secondary: #d0d0c9;
+    --ink-muted: #9b9b93;
+    --border: #2e2e2a;
+    --border-subtle: #252522;
+    --border-strong: #f1f1ed;
+    --accent: #f1f1ed;
+    --accent-contrast: #111110;
+    --focus-ring: #f1f1ed;
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+}
+
+.skip-link:focus {
+  left: 1rem;
+  top: 1rem;
+  z-index: 100;
+  padding: 0.55rem 0.9rem;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  text-decoration: none;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.reader-shell {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: clamp(1.5rem, 4vw, 3.25rem) clamp(1rem, 4vw, 2rem) 4rem;
+}
+
+.masthead {
+  border-top: 2px solid var(--border-strong);
+  border-bottom: 1px solid var(--border);
+  padding: 1.35rem 0 1.45rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 0.9rem 2rem;
+}
+
+.masthead-kicker {
+  margin: 0 0 0.4rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.masthead-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: clamp(2rem, 5vw, 2.85rem);
+  font-weight: 400;
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+  color: var(--ink);
+}
+
+.masthead-meta {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.55;
+  color: var(--ink-muted);
+  text-align: right;
+}
+
+.masthead-meta p {
+  margin: 0;
+}
+
+.noscript-note {
+  margin: 1.1rem 0 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface-subtle);
+  font-size: 0.85rem;
+  color: var(--ink-secondary);
+}
+
+.controls {
+  margin: 1.6rem 0 1.1rem;
+  padding: 1.15rem 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+}
+
+.controls-primary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0.65rem;
+}
+
+.search-field {
+  position: relative;
+  flex: 1 1 16rem;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.search-icon {
+  position: absolute;
+  left: 0.8rem;
+  width: 1rem;
+  height: 1rem;
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.search-input {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.55rem 0.85rem 0.55rem 2.35rem;
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.search-input::placeholder {
+  color: var(--ink-muted);
+}
+
+.search-input:focus {
+  border-color: var(--border-strong);
+  background: var(--surface);
+}
+
+.controls-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.filter-chip {
+  appearance: none;
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  line-height: 1.2;
+  min-height: 2.25rem;
+  padding: 0.4rem 0.8rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--ink-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.controls-actions .filter-chip {
+  min-height: 2.5rem;
+}
+
+.filter-chip:hover {
+  background: var(--surface-hover);
+  border-color: var(--ink-muted);
+  color: var(--ink);
+}
+
+.filter-chip[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.chip-count {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+}
+
+.filter-chip[aria-pressed="true"] .chip-count {
+  color: inherit;
+  opacity: 0.78;
+}
+
+.reset-button {
+  appearance: none;
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  font-weight: 500;
+  line-height: 1.2;
+  min-height: 2.5rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 120ms ease, border-color 120ms ease, opacity 120ms ease;
+}
+
+.reset-button:hover {
+  background: var(--surface-subtle);
+  border-color: var(--ink-muted);
+}
+
+.reset-button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.reset-button:disabled:hover {
+  background: transparent;
+  border-color: var(--border);
+}
+
+.filter-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.filter-group-label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  min-width: 3.6rem;
+  padding-top: 0.55rem;
+  flex-shrink: 0;
+}
+
+.chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.35rem 1rem;
+  margin: 0 0 1.15rem;
+  padding: 0 0.15rem;
+}
+
+.status-count {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.active-filters {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--ink-secondary);
+  overflow-wrap: anywhere;
+}
+
+.entries-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1.2rem;
+}
+
+.entry-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: clamp(1.2rem, 3vw, 1.85rem);
+  box-shadow: var(--shadow-card);
+}
+
+.entry-card--favorite {
+  border-left: 3px solid var(--border-strong);
+}
+
+.entry-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.entry-date {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.03em;
+  color: var(--ink-muted);
+}
+
+.entry-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.meta-pill {
+  font-family: var(--font-sans);
+  font-size: 0.76rem;
+  line-height: 1.2;
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.mood-pill {
+  appearance: none;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.mood-pill:hover {
+  background: var(--surface-hover);
+  border-color: var(--ink-muted);
+  color: var(--ink);
+}
+
+.mood-pill[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.pill-key {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.72;
+}
+
+.favorite-badge {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+  font-weight: 500;
+}
+
+.entry-title {
+  margin: 0 0 0.85rem;
+  font-family: var(--font-serif);
+  font-size: clamp(1.25rem, 2.6vw, 1.52rem);
+  font-weight: 400;
+  line-height: 1.28;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.entry-title--untitled {
+  color: var(--ink-muted);
+  font-style: italic;
+}
+
+.entry-body {
+  font-size: 0.985rem;
+  line-height: 1.72;
+  color: var(--ink-secondary);
+  max-width: 66ch;
+  overflow-wrap: anywhere;
+}
+
+.entry-body p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.entry-body p + p {
+  margin-top: 0.9em;
+}
+
+.entry-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 1.25rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.tag-pill {
+  appearance: none;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  line-height: 1.2;
+  padding: 0.3rem 0.62rem;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.12rem;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.tag-pill:hover {
+  background: var(--surface-subtle);
+  border-color: var(--ink-muted);
+  color: var(--ink);
+}
+
+.tag-pill[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.tag-hash {
+  opacity: 0.65;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 3rem 1.5rem;
+  background: var(--surface);
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+}
+
+.empty-state-title {
+  margin: 0 0 0.45rem;
+  font-family: var(--font-serif);
+  font-size: 1.35rem;
+  font-weight: 400;
+  color: var(--ink);
+}
+
+.empty-state-text {
+  margin: 0 0 1.25rem;
+  font-size: 0.9375rem;
+  color: var(--ink-muted);
+}
+
+.empty-state-text:last-child {
+  margin-bottom: 0;
+}
+
+.reader-footer {
+  margin-top: 3rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+@media (max-width: 640px) {
+  .masthead-meta {
+    text-align: left;
+  }
+
+  .controls {
+    padding: 1rem;
+  }
+
+  .controls-actions {
+    width: 100%;
+  }
+
+  .controls-actions .filter-chip,
+  .controls-actions .reset-button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .filter-row {
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .filter-group-label {
+    padding-top: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-input,
+  .filter-chip,
+  .reset-button,
+  .mood-pill,
+  .tag-pill {
+    transition: none;
+  }
+}
+
+@media print {
+  body {
+    background: #ffffff;
+    color: #000000;
+  }
+
+  .skip-link,
+  .controls,
+  .noscript-note,
+  .reset-button {
+    display: none !important;
+  }
+
+  .entry-card {
+    box-shadow: none;
+    break-inside: avoid;
+    border-color: #cccccc;
+  }
+}
+"""
+
+_HTML_READER_SCRIPT = """\
+(function () {
+  "use strict";
+
+  var searchInput = document.getElementById("journal-search");
+  var favoritesBtn = document.getElementById("filter-favorites");
+  var statusEl = document.getElementById("reader-status");
+  var activeSummaryEl = document.getElementById("active-filters");
+  var emptyStateEl = document.getElementById("empty-state");
+  var resetButtons = Array.prototype.slice.call(
+    document.querySelectorAll("[data-reset-filters]")
+  );
+  var moodButtons = Array.prototype.slice.call(
+    document.querySelectorAll("[data-filter-mood]")
+  );
+  var tagButtons = Array.prototype.slice.call(
+    document.querySelectorAll("[data-filter-tag]")
+  );
+  var cards = Array.prototype.slice.call(
+    document.querySelectorAll(".entry-card")
+  );
+
+  var state = {
+    query: "",
+    mood: "",
+    moodLabel: "",
+    tag: "",
+    tagLabel: "",
+    favoritesOnly: false
+  };
+
+  var records = cards.map(function (card) {
+    var titleNode = card.querySelector('[data-role="title"]');
+    var bodyNode = card.querySelector('[data-role="body"]');
+    var cardTagNodes = Array.prototype.slice.call(
+      card.querySelectorAll("[data-card-tag]")
+    );
+    var cardMoodNode = card.querySelector("[data-card-mood]");
+
+    return {
+      el: card,
+      title: titleNode ? titleNode.textContent.toLowerCase() : "",
+      body: bodyNode ? bodyNode.textContent.toLowerCase() : "",
+      mood: (card.dataset.mood || "").toLowerCase(),
+      favorite: card.dataset.favorite === "true",
+      tags: cardTagNodes.map(function (node) {
+        return (node.dataset.cardTag || "").toLowerCase();
+      }),
+      tagNodes: cardTagNodes,
+      moodNode: cardMoodNode
+    };
+  });
+
+  function hasActiveFilters() {
+    return Boolean(
+      state.query || state.mood || state.tag || state.favoritesOnly
+    );
+  }
+
+  function syncButtons() {
+    if (favoritesBtn) {
+      favoritesBtn.setAttribute(
+        "aria-pressed",
+        state.favoritesOnly ? "true" : "false"
+      );
+    }
+
+    moodButtons.forEach(function (btn) {
+      var val = (btn.dataset.filterMood || "").toLowerCase();
+      btn.setAttribute("aria-pressed", state.mood === val ? "true" : "false");
+    });
+
+    tagButtons.forEach(function (btn) {
+      var val = (btn.dataset.filterTag || "").toLowerCase();
+      btn.setAttribute("aria-pressed", state.tag === val ? "true" : "false");
+    });
+
+    records.forEach(function (rec) {
+      if (rec.moodNode) {
+        var m = (rec.moodNode.dataset.cardMood || "").toLowerCase();
+        rec.moodNode.setAttribute(
+          "aria-pressed",
+          state.mood === m && m !== "" ? "true" : "false"
+        );
+      }
+      rec.tagNodes.forEach(function (node) {
+        var t = (node.dataset.cardTag || "").toLowerCase();
+        node.setAttribute(
+          "aria-pressed",
+          state.tag === t && t !== "" ? "true" : "false"
+        );
+      });
+    });
+
+    var active = hasActiveFilters();
+    resetButtons.forEach(function (btn) {
+      if (btn.id === "reset-filters") {
+        btn.disabled = !active;
+      }
+    });
+  }
+
+  function updateStatus(visibleCount) {
+    var total = records.length;
+    if (statusEl) {
+      if (total === 0) {
+        statusEl.textContent = "0 entries";
+      } else {
+        var noun = total === 1 ? "entry" : "entries";
+        statusEl.textContent =
+          "Showing " + visibleCount + " of " + total + " " + noun;
+      }
+    }
+
+    if (activeSummaryEl) {
+      var parts = [];
+      if (state.favoritesOnly) {
+        parts.push("favorites");
+      }
+      if (state.mood) {
+        parts.push("mood: " + (state.moodLabel || state.mood));
+      }
+      if (state.tag) {
+        parts.push("tag: #" + (state.tagLabel || state.tag));
+      }
+      if (state.query) {
+        parts.push('search: "' + state.query + '"');
+      }
+      activeSummaryEl.textContent = parts.length
+        ? "Filtered by " + parts.join(" \u00b7 ")
+        : "";
+      activeSummaryEl.hidden = parts.length === 0;
+    }
+
+    if (emptyStateEl && total > 0) {
+      emptyStateEl.hidden = visibleCount !== 0;
+    }
+  }
+
+  function applyFilters() {
+    var query = state.query.toLowerCase();
+    var visibleCount = 0;
+
+    records.forEach(function (rec) {
+      var matchesQuery =
+        !query ||
+        rec.title.indexOf(query) !== -1 ||
+        rec.body.indexOf(query) !== -1;
+      var matchesMood = !state.mood || rec.mood === state.mood;
+      var matchesTag = !state.tag || rec.tags.indexOf(state.tag) !== -1;
+      var matchesFavorite = !state.favoritesOnly || rec.favorite;
+
+      var visible =
+        matchesQuery && matchesMood && matchesTag && matchesFavorite;
+      rec.el.hidden = !visible;
+      if (visible) {
+        visibleCount += 1;
+      }
+    });
+
+    syncButtons();
+    updateStatus(visibleCount);
+  }
+
+  function resetAll(focusSearch) {
+    state.query = "";
+    state.mood = "";
+    state.moodLabel = "";
+    state.tag = "";
+    state.tagLabel = "";
+    state.favoritesOnly = false;
+    if (searchInput) {
+      searchInput.value = "";
+    }
+    applyFilters();
+    if (focusSearch && searchInput) {
+      searchInput.focus();
+    }
+  }
+
+  function toggleMood(value) {
+    var raw = value || "";
+    var normalized = raw.toLowerCase();
+    if (state.mood === normalized) {
+      state.mood = "";
+      state.moodLabel = "";
+    } else {
+      state.mood = normalized;
+      state.moodLabel = raw;
+    }
+    applyFilters();
+  }
+
+  function toggleTag(value) {
+    var raw = value || "";
+    var normalized = raw.toLowerCase();
+    if (state.tag === normalized) {
+      state.tag = "";
+      state.tagLabel = "";
+    } else {
+      state.tag = normalized;
+      state.tagLabel = raw;
+    }
+    applyFilters();
+  }
+
+  if (searchInput) {
+    searchInput.addEventListener("input", function (event) {
+      state.query = event.target.value.trim();
+      applyFilters();
+    });
+    searchInput.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && searchInput.value) {
+        event.preventDefault();
+        state.query = "";
+        searchInput.value = "";
+        applyFilters();
+      }
+    });
+  }
+
+  if (favoritesBtn) {
+    favoritesBtn.addEventListener("click", function () {
+      state.favoritesOnly = !state.favoritesOnly;
+      applyFilters();
+    });
+  }
+
+  moodButtons.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      toggleMood(btn.dataset.filterMood);
+    });
+  });
+
+  tagButtons.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      toggleTag(btn.dataset.filterTag);
+    });
+  });
+
+  records.forEach(function (rec) {
+    if (rec.moodNode) {
+      rec.moodNode.addEventListener("click", function () {
+        toggleMood(rec.moodNode.dataset.cardMood);
+      });
+    }
+    rec.tagNodes.forEach(function (node) {
+      node.addEventListener("click", function () {
+        toggleTag(node.dataset.cardTag);
+      });
+    });
+  });
+
+  resetButtons.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      resetAll(btn.id !== "reset-filters");
+    });
+  });
+
+  applyFilters();
+})();
+"""
+
+
+def _format_entry_timestamp(created: str) -> tuple[str, str]:
+    raw = created.strip()
+    if not raw:
+        return ("", "")
+    normalized = f"{raw[:-1]}+00:00" if raw.endswith("Z") else raw
+    try:
+        if len(raw) == 10:
+            parsed_date = date.fromisoformat(raw)
+            return (f"{_MONTH_NAMES[parsed_date.month]} {parsed_date.day}, {parsed_date.year}", "")
+        parsed_dt = datetime.fromisoformat(normalized)
+        date_label = f"{_MONTH_NAMES[parsed_dt.month]} {parsed_dt.day}, {parsed_dt.year}"
+        time_label = parsed_dt.strftime("%H:%M")
+        return (date_label, time_label)
+    except ValueError:
+        return (raw, "")
+
+
+def _format_date_span(entries: list[Entry]) -> str:
+    parsed: list[date] = []
+    for entry in entries:
+        try:
+            parsed.append(date.fromisoformat(entry.created[:10]))
+        except ValueError:
+            continue
+    if not parsed:
+        return ""
+    oldest = min(parsed)
+    newest = max(parsed)
+    oldest_str = f"{_MONTH_NAMES[oldest.month]} {oldest.day}, {oldest.year}"
+    newest_str = f"{_MONTH_NAMES[newest.month]} {newest.day}, {newest.year}"
+    if oldest == newest:
+        return oldest_str
+    return f"{oldest_str} \u2013 {newest_str}"
+
+
+def _collect_unique_labels(values: list[str]) -> list[tuple[str, str, int]]:
+    buckets: dict[str, list[object]] = {}
+    for raw in values:
+        clean = raw.strip()
+        if not clean:
+            continue
+        key = clean.lower()
+        if key not in buckets:
+            buckets[key] = [clean, 1]
+        else:
+            buckets[key][1] = int(buckets[key][1]) + 1
+    return [
+        (key, str(info[0]), int(info[1]))
+        for key, info in sorted(buckets.items(), key=lambda item: item[0])
+    ]
+
+
+def _format_entry_body_html(body: str) -> str:
+    stripped = body.strip()
+    if not stripped:
+        return ""
+    paragraphs = [part.strip("\r\n") for part in re.split(r"\r?\n[ \t]*\r?\n", stripped) if part.strip()]
+    return "\n".join(f"<p>{html.escape(paragraph, quote=True)}</p>" for paragraph in paragraphs)
+
+
+def _render_html_entry(entry: Entry) -> str:
+    entry_id_attr = html.escape(entry.id, quote=True)
+    created_attr = html.escape(entry.created, quote=True)
+    mood_clean = entry.mood.strip()
+    mood_attr = html.escape(mood_clean, quote=True)
+    favorite_attr = "true" if entry.favorite else "false"
+    card_class = "entry-card entry-card--favorite" if entry.favorite else "entry-card"
+
+    date_label, time_label = _format_entry_timestamp(entry.created)
+    if date_label and time_label:
+        display_time = f"{html.escape(date_label, quote=True)} \u00b7 {html.escape(time_label, quote=True)}"
+    else:
+        display_time = html.escape(date_label or entry.created, quote=True)
+
+    badges: list[str] = []
+    if mood_clean:
+        mood_text = html.escape(mood_clean, quote=True)
+        badges.append(
+            f'<button type="button" class="meta-pill mood-pill" '
+            f'data-card-mood="{mood_attr}" aria-pressed="false" '
+            f'aria-label="Filter by mood: {mood_attr}">'
+            f'<span class="pill-key">Mood</span> {mood_text}</button>'
+        )
+    if entry.favorite:
+        badges.append(
+            '<span class="meta-pill favorite-badge" aria-label="Favorite entry">'
+            '<span aria-hidden="true">\u2605</span> Favorite</span>'
+        )
+
+    badges_html = ""
+    if badges:
+        badges_html = f'\n          <div class="entry-badges">{"".join(badges)}</div>'
+
+    title_clean = entry.title.strip()
+    if title_clean:
+        title_html = f'<h2 class="entry-title" data-role="title">{html.escape(title_clean, quote=True)}</h2>'
+    else:
+        title_html = '<h2 class="entry-title entry-title--untitled">Untitled entry</h2>'
+
+    body_html = _format_entry_body_html(entry.body)
+
+    tags_html = ""
+    clean_tags = [tag.strip() for tag in entry.tags if tag.strip()]
+    if clean_tags:
+        tag_items = []
+        for tag in clean_tags:
+            tag_esc = html.escape(tag, quote=True)
+            tag_items.append(
+                f'<button type="button" class="tag-pill" '
+                f'data-card-tag="{tag_esc}" aria-pressed="false" '
+                f'aria-label="Filter by tag: {tag_esc}">'
+                f'<span class="tag-hash" aria-hidden="true">#</span>{tag_esc}</button>'
+            )
+        tags_html = (
+            '\n        <footer class="entry-tags" aria-label="Entry tags">\n'
+            f'          {"".join(tag_items)}\n'
+            "        </footer>"
+        )
+
+    return (
+        f'      <article class="{card_class}" data-entry-id="{entry_id_attr}" '
+        f'data-mood="{mood_attr}" data-favorite="{favorite_attr}">\n'
+        '        <header class="entry-header">\n'
+        f'          <time class="entry-date" datetime="{created_attr}">{display_time}</time>{badges_html}\n'
+        "        </header>\n"
+        f"        {title_html}\n"
+        '        <div class="entry-body" data-role="body">\n'
+        f"          {body_html}\n"
+        f"        </div>{tags_html}\n"
+        "      </article>"
+    )
+
+
+def export_html(entries: list[Entry]) -> str:
+    total = len(entries)
+    favorite_count = sum(1 for entry in entries if entry.favorite)
+    moods = _collect_unique_labels([entry.mood for entry in entries if entry.mood.strip()])
+    tags = _collect_unique_labels([tag for entry in entries for tag in entry.tags if tag.strip()])
+    date_span = _format_date_span(entries)
+
+    entry_word = "entry" if total == 1 else "entries"
+    fav_word = "favorite" if favorite_count == 1 else "favorites"
+    tag_word = "tag" if len(tags) == 1 else "tags"
+    summary_parts = [f"{total} {entry_word}"]
+    if total > 0:
+        summary_parts.append(f"{favorite_count} {fav_word}")
+        if tags:
+            summary_parts.append(f"{len(tags)} {tag_word}")
+    masthead_stats = html.escape(" \u00b7 ".join(summary_parts), quote=True)
+    masthead_span_html = (
+        f'\n        <p>{html.escape(date_span, quote=True)}</p>' if date_span else ""
+    )
+
+    initial_status = "0 entries" if total == 0 else f"Showing {total} of {total} {entry_word}"
+
+    mood_row_html = ""
+    if moods:
+        mood_chips = "".join(
+            f'<button type="button" class="filter-chip" '
+            f'data-filter-mood="{html.escape(label, quote=True)}" aria-pressed="false">'
+            f'<span>{html.escape(label, quote=True)}</span>'
+            f'<span class="chip-count" aria-hidden="true">{count}</span></button>'
+            for _key, label, count in moods
+        )
+        mood_row_html = (
+            '\n      <div class="filter-row" role="group" aria-labelledby="mood-filter-label">\n'
+            '        <span id="mood-filter-label" class="filter-group-label">Mood</span>\n'
+            f'        <div class="chip-list">{mood_chips}</div>\n'
+            "      </div>"
+        )
+
+    tag_row_html = ""
+    if tags:
+        tag_chips = "".join(
+            f'<button type="button" class="filter-chip" '
+            f'data-filter-tag="{html.escape(label, quote=True)}" aria-pressed="false">'
+            f'<span><span class="tag-hash" aria-hidden="true">#</span>{html.escape(label, quote=True)}</span>'
+            f'<span class="chip-count" aria-hidden="true">{count}</span></button>'
+            for _key, label, count in tags
+        )
+        tag_row_html = (
+            '\n      <div class="filter-row" role="group" aria-labelledby="tag-filter-label">\n'
+            '        <span id="tag-filter-label" class="filter-group-label">Tags</span>\n'
+            f'        <div class="chip-list">{tag_chips}</div>\n'
+            "      </div>"
+        )
+
+    entries_html = "\n".join(_render_html_entry(entry) for entry in entries)
+
+    if total == 0:
+        empty_state_html = (
+            '      <section id="empty-state" class="empty-state" aria-label="Empty journal">\n'
+            '        <h2 class="empty-state-title">No journal entries yet</h2>\n'
+            '        <p class="empty-state-text">Entries exported from your journal will appear here.</p>\n'
+            "      </section>"
+        )
+    else:
+        empty_state_html = (
+            '      <section id="empty-state" class="empty-state" aria-label="No matching entries" hidden>\n'
+            '        <h2 class="empty-state-title">No matching entries</h2>\n'
+            '        <p class="empty-state-text">Try adjusting your search or clearing the active filters.</p>\n'
+            '        <button type="button" class="reset-button" data-reset-filters>Clear all filters</button>\n'
+            "      </section>"
+        )
+
+    return (
+        "<!doctype html>\n"
+        '<html lang="en">\n'
+        "<head>\n"
+        '  <meta charset="utf-8">\n'
+        '  <meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        "  <title>Terminal Journal</title>\n"
+        "  <style>\n"
+        f"{_HTML_READER_CSS}"
+        "  </style>\n"
+        "  <noscript>\n"
+        "    <style>\n"
+        "      .controls { display: none; }\n"
+        "    </style>\n"
+        "  </noscript>\n"
+        "</head>\n"
+        "<body>\n"
+        '  <a class="skip-link" href="#entries-list">Skip to entries</a>\n'
+        '  <div class="reader-shell">\n'
+        '    <header class="masthead">\n'
+        '      <div class="masthead-copy">\n'
+        '        <p class="masthead-kicker">Local Archive \u00b7 Offline Reader</p>\n'
+        '        <h1 class="masthead-title">Terminal Journal</h1>\n'
+        "      </div>\n"
+        '      <div class="masthead-meta">\n'
+        f"        <p>{masthead_stats}</p>{masthead_span_html}\n"
+        "      </div>\n"
+        "    </header>\n"
+        "    <noscript>\n"
+        '      <p class="noscript-note">JavaScript is disabled. Showing all entries in static reading mode.</p>\n'
+        "    </noscript>\n"
+        '    <section class="controls" aria-label="Filter journal entries">\n'
+        '      <div class="controls-primary">\n'
+        '        <div class="search-field">\n'
+        '          <label for="journal-search" class="sr-only">Search titles and entry bodies</label>\n'
+        '          <svg class="search-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">\n'
+        '            <circle cx="9" cy="9" r="5.75"></circle>\n'
+        '            <path d="M13.5 13.5L17 17"></path>\n'
+        "          </svg>\n"
+        '          <input id="journal-search" class="search-input" type="search" placeholder="Search titles and entries\u2026" autocomplete="off" spellcheck="false" aria-describedby="reader-status">\n'
+        "        </div>\n"
+        '        <div class="controls-actions">\n'
+        '          <button type="button" id="filter-favorites" class="filter-chip" aria-pressed="false">\n'
+        '            <span aria-hidden="true">\u2605</span>\n'
+        "            <span>Favorites</span>\n"
+        f'            <span class="chip-count" aria-hidden="true">{favorite_count}</span>\n'
+        "          </button>\n"
+        '          <button type="button" id="reset-filters" class="reset-button" data-reset-filters disabled>Reset filters</button>\n'
+        "        </div>\n"
+        f"      </div>{mood_row_html}{tag_row_html}\n"
+        "    </section>\n"
+        '    <div class="status-bar">\n'
+        f'      <p id="reader-status" class="status-count" role="status" aria-live="polite" aria-atomic="true">{initial_status}</p>\n'
+        '      <p id="active-filters" class="active-filters" hidden></p>\n'
+        "    </div>\n"
+        '    <main id="entries-list" class="entries-list" aria-label="Journal entries">\n'
+        f"{entries_html}\n"
+        f"{empty_state_html}\n"
+        "    </main>\n"
+        '    <footer class="reader-footer">\n'
+        "      <span>Terminal Journal</span>\n"
+        "      <span>Standalone local HTML reader</span>\n"
+        "    </footer>\n"
+        "  </div>\n"
+        "  <script>\n"
+        f"{_HTML_READER_SCRIPT}"
+        "  </script>\n"
+        "</body>\n"
+        "</html>\n"
+    )
+
+
 def command_export(args: argparse.Namespace) -> int:
     entries = list(reversed(load_entries(args.dir, strict=False)))
     output = args.output
     if args.format == "json":
         content = json.dumps([entry_to_dict(entry) for entry in entries], indent=2) + "\n"
     elif args.format == "html":
-        content = "<!doctype html><meta charset='utf-8'><title>Journal Export</title><h1>Journal Export</h1>"
-        for entry in entries:
-            content += f"<article><h2>{html.escape(entry.created)} {html.escape(entry.title)}</h2><pre>{html.escape(entry.body)}</pre></article>"
+        content = export_html(list(reversed(entries)))
     else:
         content = export_markdown(entries)
 

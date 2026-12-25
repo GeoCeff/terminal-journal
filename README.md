@@ -16,10 +16,10 @@ Terminal Journal is intended to be a small productivity tool for fast daily logg
 - Review a random entry, today's historical entries, and writing streaks.
 - Import existing text or Markdown files as entries.
 - Export all entries into one Markdown file for backup or review.
-- Export Markdown, JSON, or HTML.
+- Export Markdown, JSON, or a standalone local HTML reader.
 - Back up, restore, archive, validate, and Git-sync the raw journal folder.
 - Extract Markdown todos from entries.
-- Open a simple HTML journal view in a browser.
+- Open a standalone local HTML journal reader in a browser with search and tag, mood, and favorites filters.
 - Encrypt and decrypt single files with a passphrase.
 - Switch output themes with `plain`, `cutesy`, or `techy`.
 

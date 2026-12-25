@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import re
 import tempfile
 import threading
 import unittest
@@ -449,6 +450,171 @@ class CliTests(unittest.TestCase):
 
             self.assertEqual(exit_code, 0)
             self.assertIn('"body": "Json export"', stdout.getvalue())
+
+    def test_export_markdown_preserves_format(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            journal_dir = Path(temp_dir)
+            create_entry(
+                journal_dir,
+                "Synthetic markdown body",
+                ("notes",),
+                now=datetime.fromisoformat("2026-06-18T09:00:00+08:00"),
+                title="Morning Check",
+                mood="calm",
+                favorite=True,
+            )
+            stdout = io.StringIO()
+
+            with redirect_stdout(stdout):
+                exit_code = main(["--dir", str(journal_dir), "export", "--format", "markdown"])
+
+            output = stdout.getvalue()
+            self.assertEqual(exit_code, 0)
+            self.assertIn("# Journal Export", output)
+            self.assertIn("Morning Check | Mood: calm | Tags: notes | Favorite", output)
+            self.assertIn("Synthetic markdown body", output)
+
+    def test_export_html_produces_standalone_local_reader(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            journal_dir = root / "journal"
+            out_file = root / "reader.html"
+            create_entry(
+                journal_dir,
+                "First synthetic entry.\n\nSecond paragraph here.",
+                ("work", "wins"),
+                now=datetime.fromisoformat("2026-06-17T08:15:00+08:00"),
+                title="Morning Draft",
+                mood="focused",
+                favorite=True,
+            )
+            create_entry(
+                journal_dir,
+                "Quiet walk before rain.",
+                ("walks",),
+                now=datetime.fromisoformat("2026-06-18T19:45:00+08:00"),
+                title="",
+                mood="calm",
+                favorite=False,
+            )
+            stdout = io.StringIO()
+
+            with redirect_stdout(stdout):
+                exit_code = main(
+                    ["--dir", str(journal_dir), "export", "--format", "html", "--output", str(out_file)]
+                )
+
+            self.assertEqual(exit_code, 0)
+            self.assertIn("Exported 2 entries", stdout.getvalue())
+            rendered = out_file.read_text(encoding="utf-8")
+
+            self.assertIn("<!doctype html>", rendered)
+            self.assertIn('name="viewport"', rendered)
+            self.assertIn("prefers-color-scheme: dark", rendered)
+            self.assertIn('id="journal-search"', rendered)
+            self.assertIn('id="filter-favorites"', rendered)
+            self.assertIn('data-filter-mood="focused"', rendered)
+            self.assertIn('data-filter-mood="calm"', rendered)
+            self.assertIn('data-filter-tag="work"', rendered)
+            self.assertIn('data-filter-tag="walks"', rendered)
+            self.assertIn('id="reset-filters"', rendered)
+            self.assertIn("Showing 2 of 2 entries", rendered)
+            self.assertIn('id="empty-state"', rendered)
+            self.assertIn("<noscript>", rendered)
+            self.assertIn("Untitled entry", rendered)
+            self.assertIn("Morning Draft", rendered)
+            self.assertIn("<p>First synthetic entry.</p>\n<p>Second paragraph here.</p>", rendered)
+            self.assertLess(rendered.index("Quiet walk before rain."), rendered.index("Morning Draft"))
+
+            # Standalone/offline guarantees and safe DOM APIs only
+            self.assertNotIn("http://", rendered)
+            self.assertNotIn("https://", rendered)
+            self.assertNotIn("<link ", rendered)
+            self.assertNotIn("fetch(", rendered)
+            self.assertNotIn("XMLHttpRequest", rendered)
+            self.assertNotIn("innerHTML", rendered)
+            self.assertNotIn("outerHTML", rendered)
+            self.assertNotIn("insertAdjacentHTML", rendered)
+            self.assertNotIn("document.write", rendered)
+
+    def test_export_html_empty_journal_shows_empty_state(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            journal_dir = Path(temp_dir) / "empty-journal"
+            stdout = io.StringIO()
+
+            with redirect_stdout(stdout):
+                exit_code = main(["--dir", str(journal_dir), "export", "--format", "html"])
+
+            rendered = stdout.getvalue()
+            self.assertEqual(exit_code, 0)
+            self.assertIn("0 entries", rendered)
+            self.assertIn("No journal entries yet", rendered)
+            self.assertNotIn('id="empty-state" class="empty-state" aria-label="Empty journal" hidden', rendered)
+
+    def test_export_html_escapes_user_content_and_keeps_script_and_style_static(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            journal_dir = Path(temp_dir)
+            journal_dir.mkdir(parents=True, exist_ok=True)
+            entry_file = journal_dir / "2026-06-18-120000.md"
+            entry_file.write_text(
+                "---\n"
+                "id: 2026-06-18-120000\n"
+                "created: 2026-06-18T12:00:00+08:00\n"
+                'title: <script>alert("title")</script> & "quotes"\n'
+                'mood: edgy" onmouseover="alert(1)\n'
+                'tags: xss"><img src=x onerror=alert(2)>\n'
+                "favorite: true\n"
+                "---\n\n"
+                "</script><script>alert('body')</script> & <b>bold</b>\n",
+                encoding="utf-8",
+            )
+            stdout = io.StringIO()
+
+            with redirect_stdout(stdout):
+                exit_code = main(["--dir", str(journal_dir), "export", "--format", "html"])
+
+            rendered = stdout.getvalue()
+            self.assertEqual(exit_code, 0)
+            self.assertNotIn('<script>alert("title")</script>', rendered)
+            self.assertNotIn("<script>alert('body')</script>", rendered)
+            self.assertNotIn('onmouseover="alert(1)"', rendered)
+            self.assertNotIn("<img src=x onerror=alert(2)>", rendered)
+            self.assertIn('&lt;script&gt;alert(&quot;title&quot;)&lt;/script&gt;', rendered)
+            self.assertIn("&lt;/script&gt;&lt;script&gt;alert(&#x27;body&#x27;)&lt;/script&gt;", rendered)
+
+            style_blocks = re.findall(r"<style>(.*?)</style>", rendered, flags=re.DOTALL)
+            script_blocks = re.findall(r"<script>(.*?)</script>", rendered, flags=re.DOTALL)
+            self.assertTrue(style_blocks)
+            self.assertEqual(len(script_blocks), 1)
+            for block in style_blocks + script_blocks:
+                self.assertNotIn("alert(", block)
+                self.assertNotIn("edgy", block)
+                self.assertNotIn("onerror", block)
+
+    def test_web_command_exports_standalone_reader_and_opens_file_uri(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            journal_dir = root / "journal"
+            out_file = root / "custom-view.html"
+            create_entry(
+                journal_dir,
+                "Synthetic web preview entry.",
+                ("reading",),
+                now=datetime.fromisoformat("2026-06-18T14:00:00+08:00"),
+                title="Preview Card",
+                mood="curious",
+            )
+            stdout = io.StringIO()
+
+            with patch("webbrowser.open") as open_mock, redirect_stdout(stdout):
+                exit_code = main(["--dir", str(journal_dir), "web", "--output", str(out_file)])
+
+            self.assertEqual(exit_code, 0)
+            self.assertTrue(out_file.exists())
+            open_mock.assert_called_once_with(out_file.resolve().as_uri())
+            rendered = out_file.read_text(encoding="utf-8")
+            self.assertIn("Preview Card", rendered)
+            self.assertIn('id="journal-search"', rendered)
 
     def test_show_missing_entry_returns_error(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
