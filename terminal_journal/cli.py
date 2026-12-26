@@ -1136,6 +1136,33 @@ body {
   overflow-wrap: anywhere;
 }
 
+.match-navigation {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  margin-bottom: 1rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.match-navigation [aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media screen {
+  .entry-card[aria-current="true"] {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+}
+
 .entries-list {
   display: flex;
   flex-direction: column;
@@ -1408,6 +1435,7 @@ body {
 
   .skip-link,
   .controls,
+  .match-navigation,
   .noscript-note,
   .reset-button {
     display: none !important;
@@ -1435,6 +1463,12 @@ _HTML_READER_SCRIPT = """\
   var favoritesBtn = document.getElementById("filter-favorites");
   var sortSelect = document.getElementById("journal-sort");
   var entriesList = document.getElementById("entries-list");
+  var matchNav = document.getElementById("match-navigation");
+  var previousMatch = document.getElementById("previous-match");
+  var nextMatch = document.getElementById("next-match");
+  var matchPosition = document.getElementById("match-position");
+  var matches = [];
+  var currentMatch = null;
   var statusEl = document.getElementById("reader-status");
   var activeSummaryEl = document.getElementById("active-filters");
   var emptyStateEl = document.getElementById("empty-state");
@@ -1701,6 +1735,42 @@ _HTML_READER_SCRIPT = """\
     }
   }
 
+  function updateMatches() {
+    matches = state.query
+      ? Array.prototype.slice.call(entriesList.querySelectorAll(".entry-card:not([hidden])"))
+      : [];
+    matchNav.hidden = matches.length === 0;
+    showMatch(null);
+  }
+
+  function showMatch(card) {
+    if (currentMatch) {
+      currentMatch.removeAttribute("aria-current");
+      currentMatch.style.scrollMarginTop = "";
+    }
+    currentMatch = card;
+    var index = matches.indexOf(card);
+    matchPosition.textContent = matches.length ? (index + 1) + " of " + matches.length : "";
+    // Keep focus on the activated button even when it reaches a boundary.
+    previousMatch.setAttribute("aria-disabled", index <= 0 ? "true" : "false");
+    nextMatch.setAttribute("aria-disabled", index >= matches.length - 1 ? "true" : "false");
+    if (card) {
+      card.setAttribute("aria-current", "true");
+      card.style.scrollMarginTop = (matchNav.offsetHeight + 8) + "px";
+      card.scrollIntoView({ block: "start" });
+    }
+  }
+
+  function moveMatch(step) {
+    var card = matches[matches.indexOf(currentMatch) + step];
+    if (card) {
+      showMatch(card);
+    }
+  }
+
+  previousMatch.addEventListener("click", function () { moveMatch(-1); });
+  nextMatch.addEventListener("click", function () { moveMatch(1); });
+
   function applyFilters() {
     var query = state.query.toLowerCase();
     var visibleCount = 0;
@@ -1724,6 +1794,7 @@ _HTML_READER_SCRIPT = """\
     });
 
     syncButtons();
+    updateMatches();
     updateStatus(visibleCount);
   }
 
@@ -1740,6 +1811,7 @@ _HTML_READER_SCRIPT = """\
     ordered.forEach(function (card) {
       entriesList.insertBefore(card, emptyStateEl);
     });
+    updateMatches();
   }
 
   function resetAll(focusSearch) {
@@ -2122,6 +2194,11 @@ def export_html(entries: list[Entry]) -> str:
         '    <div class="status-bar">\n'
         f'      <p id="reader-status" class="status-count" role="status" aria-live="polite" aria-atomic="true">{initial_status}</p>\n'
         '      <p id="active-filters" class="active-filters" hidden></p>\n'
+        "    </div>\n"
+        '    <div id="match-navigation" class="match-navigation" role="group" aria-label="Matching entries" hidden>\n'
+        '      <button type="button" id="previous-match" class="reset-button" aria-label="Previous matching entry" aria-disabled="true">Previous</button>\n'
+        '      <span id="match-position" class="status-count" role="status" aria-atomic="true"></span>\n'
+        '      <button type="button" id="next-match" class="reset-button" aria-label="Next matching entry">Next</button>\n'
         "    </div>\n"
         '    <main id="entries-list" class="entries-list" aria-label="Journal entries">\n'
         f"{entries_html}\n"
