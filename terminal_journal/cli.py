@@ -750,6 +750,9 @@ _HTML_READER_CSS = """\
   --accent: #161614;
   --accent-contrast: #ffffff;
   --focus-ring: #161614;
+  --highlight-bg: #f5e6ad;
+  --highlight-ink: #161614;
+  --highlight-border: #ccb35a;
   --shadow-card: 0 1px 2px rgba(22, 22, 20, 0.04);
   color-scheme: light dark;
 }
@@ -769,6 +772,9 @@ _HTML_READER_CSS = """\
     --accent: #f1f1ed;
     --accent-contrast: #111110;
     --focus-ring: #f1f1ed;
+    --highlight-bg: #544316;
+    --highlight-ink: #faf6e8;
+    --highlight-border: #9a7f34;
     --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28);
   }
 }
@@ -1253,6 +1259,16 @@ body {
   margin-top: 0.9em;
 }
 
+.search-highlight {
+  background: var(--highlight-bg);
+  color: var(--highlight-ink);
+  border-radius: 2px;
+  padding: 0.02em 0.08em;
+  box-shadow: inset 0 -1px 0 var(--highlight-border);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
 .entry-tags {
   display: flex;
   flex-wrap: wrap;
@@ -1376,6 +1392,14 @@ body {
   }
 }
 
+@media (forced-colors: active) {
+  .search-highlight {
+    background: Mark;
+    color: MarkText;
+    box-shadow: none;
+  }
+}
+
 @media print {
   body {
     background: #ffffff;
@@ -1393,6 +1417,12 @@ body {
     box-shadow: none;
     break-inside: avoid;
     border-color: #cccccc;
+  }
+
+  .search-highlight {
+    background: #f5e6ad;
+    color: #000000;
+    box-shadow: none;
   }
 }
 """
@@ -1430,6 +1460,121 @@ _HTML_READER_SCRIPT = """\
     favoritesOnly: false
   };
 
+  function createHighlightTarget(node) {
+    var text = node.textContent || "";
+    return {
+      el: node,
+      text: text,
+      lower: text.toLowerCase(),
+      activeQuery: ""
+    };
+  }
+
+  function findMatchRanges(text, lower, query) {
+    var ranges = [];
+    var queryLen = query.length;
+    if (!queryLen) {
+      return ranges;
+    }
+
+    if (lower.length === text.length) {
+      var pos = 0;
+      var idx = lower.indexOf(query, pos);
+      while (idx !== -1) {
+        ranges.push([idx, idx + queryLen]);
+        pos = idx + queryLen;
+        idx = lower.indexOf(query, pos);
+      }
+      return ranges;
+    }
+
+    var map = [];
+    var i;
+    var j;
+    for (i = 0; i < text.length; i += 1) {
+      var lowChar = text.charAt(i).toLowerCase();
+      for (j = 0; j < lowChar.length; j += 1) {
+        map.push(i);
+      }
+    }
+    map.push(text.length);
+
+    var lPos = 0;
+    var lIdx = lower.indexOf(query, lPos);
+    var lastEnd = 0;
+    while (lIdx !== -1) {
+      var start = map[lIdx];
+      var end = map[lIdx + queryLen - 1] + 1;
+      if (start < lastEnd) {
+        start = lastEnd;
+      }
+      if (end > start) {
+        ranges.push([start, end]);
+        lastEnd = end;
+      }
+      lPos = lIdx + queryLen;
+      lIdx = lower.indexOf(query, lPos);
+    }
+    return ranges;
+  }
+
+  function clearTargetHighlight(target) {
+    if (!target.activeQuery) {
+      return;
+    }
+    target.el.textContent = target.text;
+    target.activeQuery = "";
+  }
+
+  function applyTargetHighlight(target, query) {
+    if (!query) {
+      clearTargetHighlight(target);
+      return;
+    }
+    if (target.activeQuery === query) {
+      return;
+    }
+
+    var ranges = findMatchRanges(target.text, target.lower, query);
+    if (!ranges.length) {
+      clearTargetHighlight(target);
+      return;
+    }
+
+    var fragment = document.createDocumentFragment();
+    var cursor = 0;
+    ranges.forEach(function (range) {
+      if (range[0] > cursor) {
+        fragment.appendChild(
+          document.createTextNode(target.text.slice(cursor, range[0]))
+        );
+      }
+      var mark = document.createElement("mark");
+      mark.className = "search-highlight";
+      mark.appendChild(
+        document.createTextNode(target.text.slice(range[0], range[1]))
+      );
+      fragment.appendChild(mark);
+      cursor = range[1];
+    });
+    if (cursor < target.text.length) {
+      fragment.appendChild(
+        document.createTextNode(target.text.slice(cursor))
+      );
+    }
+
+    target.el.textContent = "";
+    target.el.appendChild(fragment);
+    target.activeQuery = query;
+  }
+
+  function syncCardHighlights(rec, query, visible) {
+    var effectiveQuery = visible ? query : "";
+    rec.highlightTargets.forEach(function (target) {
+      applyTargetHighlight(target, effectiveQuery);
+    });
+  }
+
   var records = cards.map(function (card) {
     var titleNode = card.querySelector('[data-role="title"]');
     var bodyNode = card.querySelector('[data-role="body"]');
@@ -1437,6 +1582,23 @@ _HTML_READER_SCRIPT = """\
       card.querySelectorAll("[data-card-tag]")
     );
     var cardMoodNode = card.querySelector("[data-card-mood]");
+    var highlightTargets = [];
+
+    if (titleNode) {
+      highlightTargets.push(createHighlightTarget(titleNode));
+    }
+    if (bodyNode) {
+      var bodyParagraphs = Array.prototype.slice.call(
+        bodyNode.querySelectorAll("p")
+      );
+      if (bodyParagraphs.length) {
+        bodyParagraphs.forEach(function (paragraph) {
+          highlightTargets.push(createHighlightTarget(paragraph));
+        });
+      } else if (bodyNode.textContent && bodyNode.textContent.trim()) {
+        highlightTargets.push(createHighlightTarget(bodyNode));
+      }
+    }
 
     return {
       el: card,
@@ -1448,7 +1610,8 @@ _HTML_READER_SCRIPT = """\
         return (node.dataset.cardTag || "").toLowerCase();
       }),
       tagNodes: cardTagNodes,
-      moodNode: cardMoodNode
+      moodNode: cardMoodNode,
+      highlightTargets: highlightTargets
     };
   });
 
@@ -1554,6 +1717,7 @@ _HTML_READER_SCRIPT = """\
       var visible =
         matchesQuery && matchesMood && matchesTag && matchesFavorite;
       rec.el.hidden = !visible;
+      syncCardHighlights(rec, query, visible);
       if (visible) {
         visibleCount += 1;
       }
@@ -1621,10 +1785,16 @@ _HTML_READER_SCRIPT = """\
   }
 
   if (searchInput) {
-    searchInput.addEventListener("input", function (event) {
-      state.query = event.target.value.trim();
+    var handleSearchInput = function () {
+      var nextQuery = searchInput.value.trim();
+      if (nextQuery === state.query) {
+        return;
+      }
+      state.query = nextQuery;
       applyFilters();
-    });
+    };
+    searchInput.addEventListener("input", handleSearchInput);
+    searchInput.addEventListener("search", handleSearchInput);
     searchInput.addEventListener("keydown", function (event) {
       if (event.key === "Escape" && searchInput.value) {
         event.preventDefault();

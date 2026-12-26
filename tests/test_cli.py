@@ -181,6 +181,71 @@ class CliTests(unittest.TestCase):
         reset_body = rendered.split("function resetAll", 1)[1].split("function toggleMood", 1)[0]
         self.assertNotIn("sortSelect", reset_body)
 
+    def test_export_html_includes_safe_search_highlighting_for_visible_cards(self) -> None:
+        entries = [
+            Entry(
+                "titled",
+                "2026-06-18T09:00:00+08:00",
+                ("notes",),
+                "First line with [a+b] & <tag>.\nSecond line with alpha.\n\nThird paragraph.",
+                Path("titled.md"),
+                title="Alpha & Beta",
+                mood="calm",
+                favorite=True,
+            ),
+            Entry(
+                "untitled",
+                "2026-06-17T09:00:00+08:00",
+                (),
+                "Untitled placeholder should not be highlighted.",
+                Path("untitled.md"),
+            ),
+        ]
+
+        rendered = export_html(entries)
+        style_blocks = re.findall(r"<style>(.*?)</style>", rendered, flags=re.DOTALL)
+        script_blocks = re.findall(r"<script>(.*?)</script>", rendered, flags=re.DOTALL)
+        self.assertEqual(len(script_blocks), 1)
+        css = "\n".join(style_blocks)
+        script = script_blocks[0]
+
+        # Contrast-aware light, dark, forced-colors, and print highlight styling
+        self.assertIn("--highlight-bg:", css)
+        self.assertIn("--highlight-ink:", css)
+        self.assertIn(".search-highlight {", css)
+        self.assertIn("@media (forced-colors: active)", css)
+        self.assertIn("background: Mark;", css)
+        self.assertIn("color: MarkText;", css)
+        self.assertIn("box-decoration-break: clone;", css)
+
+        # Safe DOM-only highlighting with no regex compilation or HTML injection
+        self.assertIn('document.createElement("mark")', script)
+        self.assertIn('mark.className = "search-highlight"', script)
+        self.assertIn("document.createTextNode(", script)
+        self.assertIn("document.createDocumentFragment()", script)
+        self.assertNotIn("RegExp", script)
+        self.assertNotIn("innerHTML", script)
+        self.assertNotIn("outerHTML", script)
+        self.assertNotIn("insertAdjacentHTML", script)
+        self.assertNotIn("document.write", script)
+        self.assertNotIn("eval(", script)
+
+        # Visible-only reversible highlighting that avoids redundant re-highlighting
+        self.assertIn("var effectiveQuery = visible ? query : \"\";", script)
+        self.assertIn("if (target.activeQuery === query)", script)
+        self.assertIn("map[lIdx + queryLen - 1] + 1", script)
+        self.assertIn("target.el.textContent = target.text;", script)
+        self.assertIn("syncCardHighlights(rec, query, visible);", script)
+        self.assertIn('searchInput.addEventListener("search", handleSearchInput);', script)
+
+        # Preserves escaping, newlines, and untitled placeholder exclusion
+        self.assertIn(
+            "<p>First line with [a+b] &amp; &lt;tag&gt;.\nSecond line with alpha.</p>\n<p>Third paragraph.</p>",
+            rendered,
+        )
+        self.assertIn('<h2 class="entry-title" data-role="title">Alpha &amp; Beta</h2>', rendered)
+        self.assertIn('<h2 class="entry-title entry-title--untitled">Untitled entry</h2>', rendered)
+
     def test_normalize_tags_deduplicates_and_strips_hashes(self) -> None:
         self.assertEqual(normalize_tags(["#Work", "work", "wins"]), ("work", "wins"))
 
